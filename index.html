@@ -1,0 +1,457 @@
+
+import React, { useState, useMemo, useEffect } from 'react';
+import { 
+  Trophy, 
+  Users, 
+  UserCheck, 
+  Plus, 
+  LayoutDashboard, 
+  FileText, 
+  Sparkles, 
+  ExternalLink,
+  ChevronRight,
+  Database,
+  Share2,
+  Copy,
+  Check,
+  MessageCircle,
+  Send,
+  Download,
+  FileSpreadsheet
+} from 'lucide-react';
+import { 
+  BarChart, 
+  Bar, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  ResponsiveContainer, 
+  Cell
+} from 'recharts';
+import { Activity, DashboardStats } from './types';
+import { MOCK_DATA } from './constants';
+import StatsCard from './components/StatsCard';
+import ActivityTable from './components/ActivityTable';
+import ActivityForm from './components/ActivityForm';
+import { getAIInsights } from './services/geminiService';
+
+const App: React.FC = () => {
+  const [activities, setActivities] = useState<Activity[]>(MOCK_DATA);
+  const [view, setView] = useState<'dashboard' | 'form' | 'list'>('dashboard');
+  const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isCopied, setIsCopied] = useState(false);
+
+  const stats: DashboardStats = useMemo(() => {
+    const studentCounts: Record<string, number> = {};
+    const teacherCounts: Record<string, number> = {};
+    const achievementCounts: Record<string, number> = {};
+    const uniqueStudents = new Set<string>();
+    const uniqueTeachers = new Set<string>();
+
+    activities.forEach(act => {
+      act.students.forEach(s => {
+        studentCounts[s.name] = (studentCounts[s.name] || 0) + 1;
+        uniqueStudents.add(s.name);
+      });
+      act.teachers.forEach(t => {
+        teacherCounts[t] = (teacherCounts[t] || 0) + 1;
+        uniqueTeachers.add(t);
+      });
+      achievementCounts[act.level] = (achievementCounts[act.level] || 0) + 1;
+    });
+
+    const topPerformers = Object.entries(studentCounts)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+
+    const topTeachers = Object.entries(teacherCounts)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+
+    return {
+      totalActivities: activities.length,
+      totalStudents: uniqueStudents.size,
+      totalTeachers: uniqueTeachers.size,
+      topPerformers,
+      topTeachers,
+      achievementSummary: achievementCounts
+    };
+  }, [activities]);
+
+  const chartData = Object.entries(stats.achievementSummary).map(([name, value]) => ({ name, value }));
+  const COLORS = ['#6366f1', '#f59e0b', '#8b5cf6', '#ec4899', '#10b981'];
+
+  const handleGenerateAnalysis = async () => {
+    setIsAnalyzing(true);
+    const result = await getAIInsights(activities);
+    setAiAnalysis(result);
+    setIsAnalyzing(false);
+  };
+
+  const handleSaveActivity = (newActivity: Activity) => {
+    setActivities([newActivity, ...activities]);
+    setView('dashboard');
+  };
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(window.location.href);
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  const exportToCSV = () => {
+    const headers = [
+      'ID',
+      'Nama Program',
+      'Tarikh',
+      'Tempat',
+      'Peringkat',
+      'Senarai Murid',
+      'Guru Pembimbing',
+      'Pencapaian'
+    ];
+
+    const rows = activities.map(act => [
+      act.id,
+      act.programName,
+      act.date,
+      act.place,
+      act.level,
+      act.students.map(s => `${s.name} (${s.className})`).join('; '),
+      act.teachers.join('; '),
+      act.achievement
+    ]);
+
+    const csvContent = [
+      headers.join(','),
+      ...rows.map(row => row.map(cell => `"${cell.toString().replace(/"/g, '""')}"`).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `E-Kokum_SK_Serusup_${new Date().toISOString().split('T')[0]}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
+      {/* Sidebar */}
+      <aside className="w-full md:w-64 bg-white border-r border-slate-200 p-6 flex flex-col gap-8">
+        <div className="flex items-center gap-3">
+          <div className="bg-indigo-600 p-2 rounded-lg text-white">
+            <Trophy size={24} />
+          </div>
+          <h1 className="font-bold text-slate-800 text-lg leading-tight">
+            E-Kokum<br/>
+            <span className="text-indigo-600 text-sm font-medium">SK Serusup</span>
+          </h1>
+        </div>
+
+        <nav className="flex flex-col gap-2">
+          <button 
+            onClick={() => setView('dashboard')}
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${view === 'dashboard' ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-500 hover:bg-slate-50'}`}
+          >
+            <LayoutDashboard size={20} />
+            Dashboard
+          </button>
+          <button 
+            onClick={() => setView('list')}
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${view === 'list' ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-500 hover:bg-slate-50'}`}
+          >
+            <FileText size={20} />
+            Data Penuh
+          </button>
+          <button 
+            onClick={() => setView('form')}
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${view === 'form' ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-500 hover:bg-slate-50'}`}
+          >
+            <Plus size={20} />
+            Daftar Baru
+          </button>
+          <hr className="my-2 border-slate-100" />
+          <button 
+            onClick={() => setIsShareModalOpen(true)}
+            className="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-500 hover:bg-slate-50 transition-all"
+          >
+            <Share2 size={20} />
+            Kongsi Dashboard
+          </button>
+        </nav>
+
+        <div className="mt-auto p-4 bg-slate-100 rounded-2xl">
+          <div className="flex items-center gap-2 text-slate-600 mb-2">
+            <Database size={16} />
+            <span className="text-xs font-semibold">Google Drive Sync</span>
+          </div>
+          <p className="text-[10px] text-slate-500 mb-3">Data tersimpan di Excel Drive SK Serusup</p>
+          <a 
+            href="https://drive.google.com/drive/folders/1T7QdRmxYN3UY7qnJg8CLNQ9dN52g7gQR?usp=sharing"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between bg-white px-3 py-2 rounded-lg text-xs font-bold text-indigo-600 border border-indigo-100 hover:bg-indigo-50"
+          >
+            Buka Excel
+            <ExternalLink size={12} />
+          </a>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 p-6 md:p-10 overflow-y-auto">
+        {view === 'dashboard' && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-3xl font-bold text-slate-900">Ringkasan Prestasi</h2>
+                <p className="text-slate-500">Dashboard Pengurusan Kokurikulum SK Serusup Tuaran</p>
+              </div>
+              <button 
+                onClick={handleGenerateAnalysis}
+                disabled={isAnalyzing}
+                className="flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white px-6 py-3 rounded-xl font-bold hover:scale-105 transition-transform disabled:opacity-50"
+              >
+                <Sparkles size={18} />
+                {isAnalyzing ? 'Menjana Analisis...' : 'Analisis AI Gemini'}
+              </button>
+            </header>
+
+            {/* AI Insights Section */}
+            {aiAnalysis && (
+              <div className="bg-gradient-to-br from-indigo-50 to-violet-50 border border-indigo-100 p-6 rounded-2xl relative shadow-sm">
+                <button 
+                  onClick={() => setAiAnalysis(null)}
+                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
+                >
+                  <X size={18} />
+                </button>
+                <div className="flex items-center gap-2 mb-4 text-indigo-700">
+                  <Sparkles size={20} fill="currentColor" />
+                  <h3 className="font-bold uppercase tracking-wider text-sm">Cadangan & Analisis Pintar AI</h3>
+                </div>
+                <div className="prose prose-sm prose-indigo max-w-none text-slate-700 leading-relaxed whitespace-pre-wrap">
+                  {aiAnalysis}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <StatsCard 
+                title="Jumlah Program" 
+                value={stats.totalActivities} 
+                icon={<Trophy />} 
+                color="bg-indigo-500" 
+              />
+              <StatsCard 
+                title="Murid Terlibat" 
+                value={stats.totalStudents} 
+                icon={<Users />} 
+                color="bg-emerald-500" 
+              />
+              <StatsCard 
+                title="Guru Pembimbing" 
+                value={stats.totalTeachers} 
+                icon={<UserCheck />} 
+                color="bg-orange-500" 
+              />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* Charts Section */}
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <h3 className="text-lg font-bold text-slate-800 mb-6">Agihan Peringkat Pertandingan</h3>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartData}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                      <XAxis dataKey="name" stroke="#64748b" fontSize={12} />
+                      <YAxis stroke="#64748b" fontSize={12} />
+                      <Tooltip cursor={{ fill: '#f8fafc' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                      <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                        {chartData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* Top Rankings */}
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <h3 className="text-lg font-bold text-slate-800 mb-4">Murid Paling Aktif</h3>
+                <div className="space-y-4">
+                  {stats.topPerformers.map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 transition-colors">
+                      <div className="flex items-center gap-3">
+                        <span className="w-8 h-8 flex items-center justify-center bg-indigo-50 text-indigo-600 rounded-full font-bold text-xs">
+                          #{idx + 1}
+                        </span>
+                        <span className="font-medium text-slate-700">{item.name}</span>
+                      </div>
+                      <span className="text-sm font-bold text-indigo-600">{item.count} Aktiviti</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <h3 className="text-lg font-bold text-slate-800 mb-4">Guru Pembimbing Aktif</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {stats.topTeachers.map((teacher, idx) => (
+                    <div key={idx} className="flex items-center gap-3 p-4 border border-slate-50 rounded-xl bg-slate-50/50">
+                      <div className="bg-white p-2 rounded-lg shadow-sm text-orange-500">
+                        <UserCheck size={18} />
+                      </div>
+                      <div>
+                        <p className="font-bold text-slate-800 text-sm">{teacher.name}</p>
+                        <p className="text-xs text-slate-500">{teacher.count} Program Dibimbing</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-bold text-slate-800">Senarai Aktiviti Terkini</h3>
+                <button 
+                  onClick={() => setView('list')}
+                  className="text-indigo-600 text-sm font-semibold flex items-center gap-1 hover:underline"
+                >
+                  Lihat Semua <ChevronRight size={16} />
+                </button>
+              </div>
+              <ActivityTable activities={activities.slice(0, 5)} />
+            </div>
+          </div>
+        )}
+
+        {view === 'list' && (
+          <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
+             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-3xl font-bold text-slate-900">Data Kokurikulum</h2>
+                  <p className="text-slate-500">Semua rekod penglibatan dan pencapaian murid</p>
+                </div>
+                <div className="flex gap-2">
+                  <button 
+                    onClick={exportToCSV}
+                    className="bg-white text-indigo-600 border border-indigo-100 px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:bg-indigo-50 shadow-sm transition-all"
+                  >
+                    <FileSpreadsheet size={18} /> Eksport CSV
+                  </button>
+                  <button 
+                    onClick={() => setView('form')}
+                    className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:bg-indigo-700 shadow-md transition-all"
+                  >
+                    <Plus size={18} /> Daftar Aktiviti
+                  </button>
+                </div>
+              </div>
+              <ActivityTable activities={activities} />
+          </div>
+        )}
+
+        {view === 'form' && (
+          <div className="animate-in zoom-in-95 duration-300">
+            <ActivityForm 
+              onSave={handleSaveActivity} 
+              onCancel={() => setView('dashboard')} 
+            />
+          </div>
+        )}
+      </main>
+
+      {/* Share Modal */}
+      {isShareModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl animate-in fade-in zoom-in duration-200">
+            <div className="flex justify-between items-start mb-6">
+              <div>
+                <h3 className="text-2xl font-bold text-slate-900">Kongsi Dashboard</h3>
+                <p className="text-slate-500 text-sm">Berikan akses dashboard kepada guru-guru lain.</p>
+              </div>
+              <button onClick={() => setIsShareModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X size={24} />
+              </button>
+            </div>
+
+            <div className="space-y-6">
+              <div className="bg-indigo-50 border border-indigo-100 p-4 rounded-2xl">
+                <p className="text-xs font-bold text-indigo-700 mb-2 uppercase tracking-wider">Pautan Dashboard</p>
+                <div className="flex gap-2">
+                  <input 
+                    readOnly 
+                    value={window.location.href} 
+                    className="flex-1 bg-white border border-indigo-200 rounded-lg p-2 text-xs font-mono text-slate-600 outline-none"
+                  />
+                  <button 
+                    onClick={copyToClipboard}
+                    className="bg-indigo-600 text-white p-2 rounded-lg hover:bg-indigo-700 transition-colors"
+                  >
+                    {isCopied ? <Check size={18} /> : <Copy size={18} />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <a 
+                  href={`https://wa.me/?text=Sila akses Dashboard E-Kokum SK Serusup di sini: ${window.location.href}`}
+                  target="_blank"
+                  className="flex items-center justify-center gap-2 bg-[#25D366] text-white p-3 rounded-xl font-bold hover:opacity-90 transition-opacity"
+                >
+                  <MessageCircle size={18} /> WhatsApp
+                </a>
+                <a 
+                  href={`https://t.me/share/url?url=${window.location.href}&text=Dashboard E-Kokum SK Serusup`}
+                  target="_blank"
+                  className="flex items-center justify-center gap-2 bg-[#0088cc] text-white p-3 rounded-xl font-bold hover:opacity-90 transition-opacity"
+                >
+                  <Send size={18} /> Telegram
+                </a>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-100">
+                <h4 className="text-xs font-bold text-amber-800 mb-1">Nota Penting:</h4>
+                <p className="text-[11px] text-amber-700 leading-relaxed">
+                  Pastikan anda telah menetapkan folder Google Drive kepada <strong>"Anyone with the link can view"</strong> supaya guru-guru lain boleh membuka fail Excel melalui dashboard ini.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const X = ({ size, className }: { size: number; className?: string }) => (
+  <svg 
+    xmlns="http://www.w3.org/2000/svg" 
+    width={size} 
+    height={size} 
+    viewBox="0 0 24 24" 
+    fill="none" 
+    stroke="currentColor" 
+    strokeWidth="2" 
+    strokeLinecap="round" 
+    strokeLinejoin="round" 
+    className={className}
+  >
+    <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+  </svg>
+);
+
+export default App;
